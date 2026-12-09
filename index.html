@@ -300,7 +300,7 @@ const SAMPLE=()=>[
  {id:uid(),name:'HIIT 20 minuti',steps:[S('risc',5,0,'Pedalata sciolta, 80 rpm'),...rep(6,S('sprint',0,30,'Resistenza alta, massima cadenza'),S('rec',1,30,'Resistenza bassa')),S('def',3)]},
  {id:uid(),name:'Piramide 30 minuti',steps:[S('risc',5),S('medio',3),S('veloce',2),S('sprint',1),S('rec',2),S('sprint',1),S('veloce',2),S('medio',3),S('rec',2),S('salita',4,0,'Resistenza alta, 60 rpm'),S('def',5)]},
  {id:uid(),name:'Fondo 40 minuti',steps:[S('risc',5),S('medio',30,0,'Ritmo costante, respiro regolare'),S('def',5)]}];
-const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nTogli il silenzioso e alza il volume\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare\nPrepara acqua e asciugamano'};
+const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'};
 let st={workouts:SAMPLE(),sel:null,hist:[],set:{...DEFSET},ts:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -320,6 +320,7 @@ if(!canSave){const n=document.createElement('div');n.id='nosave';n.textContent='
 try{const l=JSON.parse(localStorage.getItem('cyclette')||'null');if(l&&l.workouts)st=l}catch(e){}
 st.set={...DEFSET,...st.set};
 if(!st.set.duckV){st.set.duckV=1;st.set.duck=false}
+if((st.set.remV||0)<3){st.set.remV=3;st.set.rem='Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'}
 if(!st.set.remV){st.set.remV=2;const W='Fai partire l\'allenamento sullo smartwatch';if(!st.set.rem.includes(W))st.set.rem=W+'\n'+st.set.rem}
 let ord=false;
 const save=()=>{st.ts=Date.now();try{localStorage.setItem('cyclette',JSON.stringify(st))}catch(e){}};
