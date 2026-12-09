@@ -216,6 +216,7 @@ label.sw input:checked::after{transform:translateX(20px)}
         <label>Età<input id="age" type="number" inputmode="numeric" min="10" max="99"></label>
         <label class="sw">Indicazioni a voce<input id="voice" type="checkbox"></label>
         <label class="sw">Bip negli ultimi 5 secondi<input id="beep" type="checkbox"></label>
+        <label>Volume bip: <b id="bvolT"></b><input id="bvol" type="range" min="50" max="300" step="25" style="padding:0;accent-color:var(--acc)"></label>
         <label class="sw">Abbassa la musica quando parla<input id="duck" type="checkbox"></label>
         <p class="note" id="duckInfo" style="margin:0;grid-column:1/-1"></p>
         <label class="sw">Promemoria prima di partire<input id="remOn" type="checkbox"></label>
@@ -299,7 +300,7 @@ const SAMPLE=()=>[
  {id:uid(),name:'HIIT 20 minuti',steps:[S('risc',5,0,'Pedalata sciolta, 80 rpm'),...rep(6,S('sprint',0,30,'Resistenza alta, massima cadenza'),S('rec',1,30,'Resistenza bassa')),S('def',3)]},
  {id:uid(),name:'Piramide 30 minuti',steps:[S('risc',5),S('medio',3),S('veloce',2),S('sprint',1),S('rec',2),S('sprint',1),S('veloce',2),S('medio',3),S('rec',2),S('salita',4,0,'Resistenza alta, 60 rpm'),S('def',5)]},
  {id:uid(),name:'Fondo 40 minuti',steps:[S('risc',5),S('medio',30,0,'Ritmo costante, respiro regolare'),S('def',5)]}];
-const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nTogli il silenzioso e alza il volume\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare\nPrepara acqua e asciugamano'};
+const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nTogli il silenzioso e alza il volume\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare\nPrepara acqua e asciugamano'};
 let st={workouts:SAMPLE(),sel:null,hist:[],set:{...DEFSET},ts:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -346,11 +347,13 @@ function render(){
  $('wtot').innerHTML=`<div class="stat"><b>${wn}</b><span>allenamenti</span></div><div class="stat"><b>${Math.round(ws/60)}</b><span>minuti</span></div><div class="stat"><b>${wk}</b><span>kcal circa</span></div>`;
  $('pill').innerHTML=wn?`<span><b>${wn}</b>${wn===1?'allenamento':'allenamenti'} questa settimana</span><span><b>${Math.round(ws/60)}</b>min</span>`:'<span>Nessun allenamento questa settimana: si parte oggi!</span>';
  $('hist').innerHTML=st.hist.length?st.hist.slice(0,50).map((h,i)=>`<div class="hrow"><div class="ic">${esc(Math.round(h.s/60))}′</div><div><div class="n">${esc(h.n)}</div><div class="d">${esc(h.d)}</div></div><div class="v">${fmt(h.s)}<span>${esc(h.k)} kcal</span></div><button class="x" data-h="${i}" aria-label="Elimina dallo storico">×</button></div>`).join(''):'<p class="empty">Ancora nessun allenamento completato. Il primo comparirà qui.</p>';
- $('kg').value=st.set.kg;$('age').value=st.set.age;$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('vvol').value=st.set.vvol;$('vvolT').textContent=st.set.vvol+'%';$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;$('fcm').textContent=fcm();
+ $('kg').value=st.set.kg;$('age').value=st.set.age;$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('vvol').value=st.set.vvol;$('bvol').value=st.set.bvol;$('bvolT').textContent=st.set.bvol+'%';$('vvolT').textContent=st.set.vvol+'%';$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;$('fcm').textContent=fcm();
 }
 ['kg','age'].forEach(k=>$(k).onchange=()=>{const v=+$(k).value;if(v>0){st.set[k]=v;save();render()}});
 ['voice','beep','duck','remOn'].forEach(k=>$(k).onchange=()=>{st.set[k]=$(k).checked;save()});
 $('rem').oninput=()=>{st.set.rem=$('rem').value;save()};
+$('bvol').oninput=()=>{st.set.bvol=+$('bvol').value;$('bvolT').textContent=st.set.bvol+'%';save()};
+$('bvol').onchange=()=>{audio();beep(1760,.18)};
 $('vvol').oninput=()=>{st.set.vvol=+$('vvol').value;$('vvolT').textContent=st.set.vvol+'%';if(vG)vG.gain.value=st.set.vvol/100;save()};
 $('vtest').onclick=()=>{audio();play(['prova'])};
 $('ord').onclick=()=>{ord=!ord;render()};
@@ -426,7 +429,13 @@ function play(keys){if(!st.set.voice||!ac)return;if(!VB||!VJ){vWait=keys;return}
  let t=ac.currentTime+.03;
  for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(vOut());x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}}
 const durKeys=d=>{if(d<60)return['n'+Math.max(1,d),'secondi'];const m=Math.floor(d/60),x=d%60,k=m===1?['unminuto']:['n'+Math.min(m,120),'minuti'];if(x)k.push('e','n'+x,'secondi');return k};
-const beep=(f=880,d=.12)=>{if(!st.set.beep||!ac)return;wake();try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.5,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
+/* beeps: square wave at 1.8-2.4 kHz (where phone speakers and ears are loudest), through a limiter */
+let bOut=null;
+const bBus=()=>{if(!bOut){const c=ac.createDynamicsCompressor();c.threshold.value=-3;c.knee.value=1;c.ratio.value=20;c.attack.value=.001;c.release.value=.1;c.connect(ac.destination);bOut=c}return bOut};
+const beep=(f=1760,d=.18)=>{if(!st.set.beep||!ac)return;wake();try{const t=ac.currentTime,v=.45*st.set.bvol/100,o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();
+ o.type='square';o.frequency.value=f;o2.type='square';o2.frequency.value=f*1.006;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.005);g.gain.setValueAtTime(v,t+d*.7);g.gain.exponentialRampToValueAtTime(.001,t+d);
+ o.connect(g);o2.connect(g);g.connect(bBus());o.start(t);o2.start(t);o.stop(t+d);o2.stop(t+d)}catch(e){}};
 const announce=i=>{const s=P.w.steps[i];if(!s)return;play([s.t,...durKeys(s.d),...(i===P.w.steps.length-1&&i>0?['ultimo']:[])])};
 const getLock=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch(e){lock=null}};
 function start(){const w=cur();if(!w||!w.steps.length)return;
@@ -442,8 +451,8 @@ function go(){const w=cur();if(!w||!w.steps.length)return;
 const elapsed=()=>P.base+(P.run?(Date.now()-P.run)/1000:0);
 function tick(){if(!P)return;const e=Math.min(elapsed(),P.total);let i=P.ends.findIndex(x=>e<x);if(i<0){finish(true);return}
  const s=P.w.steps[i],z=T[s.t][1],left=P.ends[i]-e,sl=Math.ceil(left);
- if(i!==P.idx){P.idx=i;[...$('plProf').querySelectorAll('i')].forEach((b,k)=>{b.className=k<i?'past':k===i?'now':''});const n2=P.w.steps[i+2];$('plNx2').textContent=n2?'Dopo: '+T[n2.t][0]+' '+fmt(n2.d):'';$('plIx').textContent=i+1;$('plN').textContent='/'+P.w.steps.length;$('pl').className='play open z'+z;$('plSn').textContent=T[s.t][0];$('plZt').textContent=ZN[z]+' · '+bpm(z);$('plNt').textContent=s.n||'';const n=P.w.steps[i+1];$('plNx').textContent=n?'Poi: '+T[n.t][0]+' '+fmt(n.d):'Ultimo intervallo, forza!';if(P.run){announce(i);beep(1320,.25)}}
- if(P.run&&sl!==P.last){P.last=sl;if(sl<=5&&sl>=1)beep(sl===1?1100:880)}
+ if(i!==P.idx){P.idx=i;[...$('plProf').querySelectorAll('i')].forEach((b,k)=>{b.className=k<i?'past':k===i?'now':''});const n2=P.w.steps[i+2];$('plNx2').textContent=n2?'Dopo: '+T[n2.t][0]+' '+fmt(n2.d):'';$('plIx').textContent=i+1;$('plN').textContent='/'+P.w.steps.length;$('pl').className='play open z'+z;$('plSn').textContent=T[s.t][0];$('plZt').textContent=ZN[z]+' · '+bpm(z);$('plNt').textContent=s.n||'';const n=P.w.steps[i+1];$('plNx').textContent=n?'Poi: '+T[n.t][0]+' '+fmt(n.d):'Ultimo intervallo, forza!';if(P.run){announce(i);beep(2093,.3)}}
+ if(P.run&&sl!==P.last){P.last=sl;if(sl<=5&&sl>=1)beep(sl===1?2350:1760,sl===1?.35:.18)}
  $('plCd').textContent=fmt(left);$('plPg').style.strokeDashoffset=283*(left/s.d);$('plEl').textContent=fmt(e);$('plRm').textContent='−'+fmt(P.total-e);
  const m=$('plProf').querySelector('.mark');if(m)m.style.left='calc('+(100*e/P.total)+'% - 2px)'}
 function pause(){if(!P)return;if(P.run){P.base=elapsed();P.run=0;$('plPp').textContent='Riprendi';play(['pausa'])}else{P.run=Date.now();$('plPp').textContent='Pausa';P.idx=-1;getLock()}tick()}
