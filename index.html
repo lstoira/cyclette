@@ -318,6 +318,7 @@ let canSave=false;try{localStorage.setItem('cy_t','1');canSave=localStorage.getI
 if(!canSave){const n=document.createElement('div');n.id='nosave';n.textContent='Attenzione: aperta da qui, l\'app non riesce a salvare allenamenti e storico. Le modifiche si perdono quando la chiudi.';n.style.cssText='background:#d60f52;color:#fff;padding:12px 16px;font-weight:600;text-align:center';document.body.prepend(n)}
 try{const l=JSON.parse(localStorage.getItem('cyclette')||'null');if(l&&l.workouts)st=l}catch(e){}
 st.set={...DEFSET,...st.set};
+if(!st.set.duckV){st.set.duckV=1;st.set.duck=false}
 if(!st.set.remV){st.set.remV=2;const W='Fai partire l\'allenamento sullo smartwatch';if(!st.set.rem.includes(W))st.set.rem=W+'\n'+st.set.rem}
 let ord=false;
 const save=()=>{st.ts=Date.now();try{localStorage.setItem('cyclette',JSON.stringify(st))}catch(e){}};
@@ -403,7 +404,7 @@ function decodeV(){if(!ac||!vRaw||VB||decoding)return;decoding=true;const b=vRaw
  const ok=x=>{VB=x;vRaw=null;decoding=false;if(vWait){const k=vWait;vWait=null;play(k)}},ko=()=>{decoding=false};
  try{const pr=ac.decodeAudioData(b.slice(0),ok,ko);if(pr&&pr.catch)pr.catch(ko)}catch(e){ko()}}
 /* ducking: the voice is rendered to a short WAV and played by an <audio> element under a 'transient'
-   audio session, with the beep context suspended, so iOS lowers other apps' music instead of mixing */
+   audio session, so iOS may lower other apps' music instead of mixing */
 const vel=new Audio();vel.playsInline=true;let velOk=false,vUrl=null;
 function wavUrl(f,sr){const n=f.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let k=0;k<t.length;k++)v.setUint8(o+k,t.charCodeAt(k))};
  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
@@ -414,17 +415,18 @@ function duckPlay(keys){const sr=VB.sampleRate,src=VB.getChannelData(0),parts=[]
  for(const k of keys){const c=VJ[k];if(!c)continue;const a=Math.round(c[0]*sr),l=Math.round(c[1]*sr);parts.push([a,l]);n+=l+gap}
  const f=new Float32Array(n+Math.round(sr*.2));let o=lead;for(const[a,l]of parts){f.set(src.subarray(a,a+l),o);o+=l+gap}
  const g=st.set.vvol/100;if(g!==1){const th=Math.tanh(g);for(let k=0;k<f.length;k++)f[k]=Math.tanh(f[k]*g)/th*.98}
- const back=()=>{clearTimeout(duckT);duckT=setTimeout(()=>{sess('ambient');try{ac&&ac.resume()}catch(e){}},350)};
- clearTimeout(duckT);try{vel.pause()}catch(e){}try{ac&&ac.suspend()}catch(e){}sess('transient');
+ const back=()=>{clearTimeout(duckT);duckT=setTimeout(()=>{sess('ambient');wake()},350)};
+ clearTimeout(duckT);try{vel.pause()}catch(e){}sess('transient');
  vel.onended=back;vel.onerror=back;vel.src=wavUrl(f,sr);const p=vel.play();if(p&&p.catch)p.catch(back);duckT=setTimeout(back,f.length/sr*1000+1500)}
+function wake(){try{if(ac&&ac.state!=='running')ac.resume()}catch(e){}}
 function audio(){sess('ambient');try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}unlockVel();decodeV()}
 function play(keys){if(!st.set.voice||!ac)return;if(!VB||!VJ){vWait=keys;return}
  if(st.set.duck&&AS){duckPlay(keys);return}
- vSrc.forEach(x=>{try{x.stop()}catch(e){}});vSrc=[];
+ wake();vSrc.forEach(x=>{try{x.stop()}catch(e){}});vSrc=[];
  let t=ac.currentTime+.03;
  for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(vOut());x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}}
 const durKeys=d=>{if(d<60)return['n'+Math.max(1,d),'secondi'];const m=Math.floor(d/60),x=d%60,k=m===1?['unminuto']:['n'+Math.min(m,120),'minuti'];if(x)k.push('e','n'+x,'secondi');return k};
-const beep=(f=880,d=.12)=>{if(!st.set.beep||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
+const beep=(f=880,d=.12)=>{if(!st.set.beep||!ac)return;wake();try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.5,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const announce=i=>{const s=P.w.steps[i];if(!s)return;play([s.t,...durKeys(s.d),...(i===P.w.steps.length-1&&i>0?['ultimo']:[])])};
 const getLock=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch(e){lock=null}};
 function start(){const w=cur();if(!w||!w.steps.length)return;
@@ -455,7 +457,8 @@ function finish(full){if(!P)return;clearInterval(P.iv);const pos=Math.min(elapse
 $('plPp').onclick=pause;$('plFw').onclick=()=>jump(1);$('plBk').onclick=()=>jump(-1);
 let stopArm=0;$('plSt').onclick=()=>{if(Date.now()-stopArm>2500){stopArm=Date.now();$('plSt').textContent='Sicuro?';setTimeout(()=>{$('plSt').textContent='Fine'},2500);return}$('plSt').textContent='Fine';finish(false)};
 $('dnOk').onclick=()=>$('dn').classList.remove('open');
-document.addEventListener('visibilitychange',()=>{if(P&&!document.hidden){if(P.run)getLock();tick()}});
+['touchend','click'].forEach(t=>document.addEventListener(t,wake,true));
+document.addEventListener('visibilitychange',()=>{wake();if(P&&!document.hidden){if(P.run)getLock();tick()}});
 document.addEventListener('keydown',e=>{if(!P)return;if(e.code==='Space'){e.preventDefault();pause()}if(e.key==='ArrowRight')jump(1);if(e.key==='ArrowLeft')jump(-1)});
 render();
 }
