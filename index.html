@@ -219,6 +219,7 @@ label.sw input:checked::after{transform:translateX(20px)}
         <label class="sw">Abbassa la musica quando parla<input id="duck" type="checkbox"></label>
         <label class="sw">Promemoria prima di partire<input id="remOn" type="checkbox"></label>
       </div>
+      <div class="btns" style="margin-top:14px"><button id="vtest">Prova la voce</button></div>
       <label style="margin-top:14px">Promemoria, uno per riga<textarea id="rem"></textarea></label>
       <p class="note">Frequenza massima stimata 220 − età = <b id="fcm"></b> bpm. Le calorie sono una stima basata su peso e intensità.</p>
     </div>
@@ -345,6 +346,7 @@ function render(){
 ['kg','age'].forEach(k=>$(k).onchange=()=>{const v=+$(k).value;if(v>0){st.set[k]=v;save();render()}});
 ['voice','beep','duck','remOn'].forEach(k=>$(k).onchange=()=>{st.set[k]=$(k).checked;save()});
 $('rem').oninput=()=>{st.set.rem=$('rem').value;save()};
+$('vtest').onclick=()=>{audio();play(['prova'])};
 $('ord').onclick=()=>{ord=!ord;render()};
 $('hist').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;
  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Elimina';setTimeout(()=>{if(b.isConnected){b.classList.remove('arm');b.textContent='×'}},3000);return}
@@ -385,11 +387,22 @@ let P=null,ac=null,lock=null;
 const AS=navigator.audioSession;
 const sess=t=>{try{if(AS&&AS.type!==t)AS.type=t}catch(e){}};
 let duckT=0;
-const say=t=>{if(!st.set.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();clearTimeout(duckT);if(st.set.duck)sess('transient');const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';u.rate=1.05;
- const back=()=>{clearTimeout(duckT);duckT=setTimeout(()=>sess('ambient'),400)};u.onend=back;u.onerror=back;duckT=setTimeout(()=>sess('ambient'),12000);speechSynthesis.speak(u)}catch(e){}};
+/* voice: pre-recorded clips played with Web Audio, so iPhone music keeps playing */
+let VB=null,VJ=null,vRaw=null,vWait=null,vSrc=[],decoding=false;
+fetch('voce.json').then(r=>r.json()).then(j=>{VJ=j}).catch(()=>{});
+fetch('voce.m4a').then(r=>r.arrayBuffer()).then(b=>{vRaw=b;decodeV()}).catch(()=>{});
+function decodeV(){if(!ac||!vRaw||VB||decoding)return;decoding=true;const b=vRaw;
+ const ok=x=>{VB=x;vRaw=null;decoding=false;if(vWait){const k=vWait;vWait=null;play(k)}},ko=()=>{decoding=false};
+ try{const pr=ac.decodeAudioData(b.slice(0),ok,ko);if(pr&&pr.catch)pr.catch(ko)}catch(e){ko()}}
+function audio(){sess('ambient');try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}decodeV()}
+function play(keys){if(!st.set.voice||!ac)return;if(!VB||!VJ){vWait=keys;return}
+ vSrc.forEach(x=>{try{x.stop()}catch(e){}});vSrc=[];clearTimeout(duckT);if(st.set.duck)sess('transient');
+ let t=ac.currentTime+(st.set.duck?.3:.03);
+ for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(ac.destination);x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}
+ if(st.set.duck)duckT=setTimeout(()=>sess('ambient'),(t-ac.currentTime)*1000+500)}
+const durKeys=d=>{if(d<60)return['n'+Math.max(1,d),'secondi'];const m=Math.floor(d/60),x=d%60,k=m===1?['unminuto']:['n'+Math.min(m,120),'minuti'];if(x)k.push('e','n'+x,'secondi');return k};
 const beep=(f=880,d=.12)=>{if(!st.set.beep||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
-const durTxt=s=>s>=60?(Math.floor(s/60)+(s%60?' minuti e '+s%60+' secondi':s>=120?' minuti':' minuto')):s+' secondi';
-const announce=i=>{const s=P.w.steps[i];if(!s)return;say(T[s.t][0]+', '+durTxt(s.d)+(s.n?'. '+s.n:''))};
+const announce=i=>{const s=P.w.steps[i];if(!s)return;play([s.t,...durKeys(s.d),...(i===P.w.steps.length-1&&i>0?['ultimo']:[])])};
 const getLock=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch(e){lock=null}};
 function start(){const w=cur();if(!w||!w.steps.length)return;
  const rl=st.set.rem.split('\n').map(x=>x.trim()).filter(Boolean);
@@ -398,8 +411,7 @@ function start(){const w=cur();if(!w||!w.steps.length)return;
 $('preX').onclick=()=>$('pre').classList.remove('open');
 $('preGo').onclick=()=>{$('pre').classList.remove('open');go()};
 function go(){const w=cur();if(!w||!w.steps.length)return;
- sess('ambient');
- try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ audio();
  const ends=[];let t=0;for(const s of w.steps){t+=s.d;ends.push(t)}
  P={w,ends,total:t,base:0,run:Date.now(),idx:-1,last:-1,skip:0};$('pl').classList.add('open');$('plNm').textContent=w.name;$('plPp').textContent='Pausa';prof(w.steps,$('plProf'),'mk');getLock();tick();P.iv=setInterval(tick,200)}
 const elapsed=()=>P.base+(P.run?(Date.now()-P.run)/1000:0);
@@ -409,13 +421,13 @@ function tick(){if(!P)return;const e=Math.min(elapsed(),P.total);let i=P.ends.fi
  if(P.run&&sl!==P.last){P.last=sl;if(sl<=5&&sl>=1)beep(sl===1?1100:880)}
  $('plCd').textContent=fmt(left);$('plPg').style.strokeDashoffset=283*(left/s.d);$('plEl').textContent=fmt(e);$('plRm').textContent='−'+fmt(P.total-e);
  const m=$('plProf').querySelector('.mark');if(m)m.style.left='calc('+(100*e/P.total)+'% - 2px)'}
-function pause(){if(!P)return;if(P.run){P.base=elapsed();P.run=0;$('plPp').textContent='Riprendi';say('Pausa')}else{P.run=Date.now();$('plPp').textContent='Pausa';P.idx=-1;getLock()}tick()}
+function pause(){if(!P)return;if(P.run){P.base=elapsed();P.run=0;$('plPp').textContent='Riprendi';play(['pausa'])}else{P.run=Date.now();$('plPp').textContent='Pausa';P.idx=-1;getLock()}tick()}
 function jump(d){if(!P)return;const e=elapsed(),i=Math.max(0,P.ends.findIndex(x=>e<x));let j=i+d;const startOf=k=>k>0?P.ends[k-1]:0;
  if(d<0&&e-startOf(i)>3)j=i;if(j>=P.ends.length){finish(true);return}j=Math.max(0,j);P.skip+=startOf(j)+.01-e;P.base=startOf(j)+.01;if(P.run)P.run=Date.now();P.idx=-1;P.last=-1;tick()}
 function finish(full){if(!P)return;clearInterval(P.iv);const pos=Math.min(elapsed(),P.total),e=Math.max(0,pos-P.skip),w=P.w,ratio=pos?e/pos:0;P=null;try{lock&&lock.release()}catch(e){}lock=null;$('pl').classList.remove('open');
  if(e<30)return;const k=Math.round(kcalOf(w.steps,pos)*ratio),d=new Date();
  st.hist.unshift({d:d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})+', '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}),t:+d,n:w.name,s:Math.round(e),k});st.hist=st.hist.slice(0,200);save();render();
- if(full)say('Allenamento finito. Bravo!');$('dnT').textContent=full?'Allenamento finito, bravo!':'Allenamento interrotto';
+ if(full)play(['fine']);$('dnT').textContent=full?'Allenamento finito, bravo!':'Allenamento interrotto';
  $('dnS').innerHTML=`<div class="stat"><b>${fmt(e)}</b><span>tempo</span></div><div class="stat"><b>${k}</b><span>kcal circa</span></div>`;$('dn').classList.add('open')}
 $('plPp').onclick=pause;$('plFw').onclick=()=>jump(1);$('plBk').onclick=()=>jump(-1);
 let stopArm=0;$('plSt').onclick=()=>{if(Date.now()-stopArm>2500){stopArm=Date.now();$('plSt').textContent='Sicuro?';setTimeout(()=>{$('plSt').textContent='Fine'},2500);return}$('plSt').textContent='Fine';finish(false)};
