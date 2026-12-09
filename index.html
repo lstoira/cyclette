@@ -217,6 +217,7 @@ label.sw input:checked::after{transform:translateX(20px)}
         <label class="sw">Indicazioni a voce<input id="voice" type="checkbox"></label>
         <label class="sw">Bip negli ultimi 5 secondi<input id="beep" type="checkbox"></label>
         <label class="sw">Abbassa la musica quando parla<input id="duck" type="checkbox"></label>
+        <p class="note" id="duckInfo" style="margin:0;grid-column:1/-1"></p>
         <label class="sw">Promemoria prima di partire<input id="remOn" type="checkbox"></label>
       </div>
       <div class="btns" style="margin-top:14px"><button id="vtest">Prova la voce</button></div>
@@ -386,6 +387,7 @@ $('edDel').onclick=()=>{if(Date.now()-delArm>3000){delArm=Date.now();$('edDel').
 let P=null,ac=null,lock=null;
 const AS=navigator.audioSession;
 const sess=t=>{try{if(AS&&AS.type!==t)AS.type=t}catch(e){}};
+$('duckInfo').textContent=AS?'':'Su questo dispositivo le pagine web non possono abbassare la musica: la voce suonerà sopra la musica.';
 let duckT=0;
 /* voice: pre-recorded clips played with Web Audio, so iPhone music keeps playing */
 let VB=null,VJ=null,vRaw=null,vWait=null,vSrc=[],decoding=false;
@@ -394,12 +396,26 @@ fetch('voce.m4a').then(r=>r.arrayBuffer()).then(b=>{vRaw=b;decodeV()}).catch(()=
 function decodeV(){if(!ac||!vRaw||VB||decoding)return;decoding=true;const b=vRaw;
  const ok=x=>{VB=x;vRaw=null;decoding=false;if(vWait){const k=vWait;vWait=null;play(k)}},ko=()=>{decoding=false};
  try{const pr=ac.decodeAudioData(b.slice(0),ok,ko);if(pr&&pr.catch)pr.catch(ko)}catch(e){ko()}}
-function audio(){sess('ambient');try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}decodeV()}
+/* ducking: the voice is rendered to a short WAV and played by an <audio> element under a 'transient'
+   audio session, with the beep context suspended, so iOS lowers other apps' music instead of mixing */
+const vel=new Audio();vel.playsInline=true;let velOk=false,vUrl=null;
+function wavUrl(f,sr){const n=f.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let k=0;k<t.length;k++)v.setUint8(o+k,t.charCodeAt(k))};
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let k=0;k<n;k++){const x=Math.max(-1,Math.min(1,f[k]));v.setInt16(44+k*2,x<0?x*32768:x*32767,true)}
+ if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));return vUrl}
+function unlockVel(){if(velOk)return;try{vel.src=wavUrl(new Float32Array(2205),22050);const p=vel.play();if(p&&p.then)p.then(()=>{velOk=true}).catch(()=>{})}catch(e){}}
+function duckPlay(keys){const sr=VB.sampleRate,src=VB.getChannelData(0),parts=[],lead=Math.round(sr*.35),gap=Math.round(sr*.06);let n=lead;
+ for(const k of keys){const c=VJ[k];if(!c)continue;const a=Math.round(c[0]*sr),l=Math.round(c[1]*sr);parts.push([a,l]);n+=l+gap}
+ const f=new Float32Array(n+Math.round(sr*.2));let o=lead;for(const[a,l]of parts){f.set(src.subarray(a,a+l),o);o+=l+gap}
+ const back=()=>{clearTimeout(duckT);duckT=setTimeout(()=>{sess('ambient');try{ac&&ac.resume()}catch(e){}},350)};
+ clearTimeout(duckT);try{vel.pause()}catch(e){}try{ac&&ac.suspend()}catch(e){}sess('transient');
+ vel.onended=back;vel.onerror=back;vel.src=wavUrl(f,sr);const p=vel.play();if(p&&p.catch)p.catch(back);duckT=setTimeout(back,f.length/sr*1000+1500)}
+function audio(){sess('ambient');try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}unlockVel();decodeV()}
 function play(keys){if(!st.set.voice||!ac)return;if(!VB||!VJ){vWait=keys;return}
- vSrc.forEach(x=>{try{x.stop()}catch(e){}});vSrc=[];clearTimeout(duckT);if(st.set.duck)sess('transient');
- let t=ac.currentTime+(st.set.duck?.3:.03);
- for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(ac.destination);x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}
- if(st.set.duck)duckT=setTimeout(()=>sess('ambient'),(t-ac.currentTime)*1000+500)}
+ if(st.set.duck&&AS){duckPlay(keys);return}
+ vSrc.forEach(x=>{try{x.stop()}catch(e){}});vSrc=[];
+ let t=ac.currentTime+.03;
+ for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(ac.destination);x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}}
 const durKeys=d=>{if(d<60)return['n'+Math.max(1,d),'secondi'];const m=Math.floor(d/60),x=d%60,k=m===1?['unminuto']:['n'+Math.min(m,120),'minuti'];if(x)k.push('e','n'+x,'secondi');return k};
 const beep=(f=880,d=.12)=>{if(!st.set.beep||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const announce=i=>{const s=P.w.steps[i];if(!s)return;play([s.t,...durKeys(s.d),...(i===P.w.steps.length-1&&i>0?['ultimo']:[])])};
