@@ -220,7 +220,10 @@ label.sw input:checked::after{transform:translateX(20px)}
         <p class="note" id="duckInfo" style="margin:0;grid-column:1/-1"></p>
         <label class="sw">Promemoria prima di partire<input id="remOn" type="checkbox"></label>
       </div>
-      <div class="btns" style="margin-top:14px"><button id="vtest">Prova la voce</button></div>
+      <div style="display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin-top:14px">
+        <label style="flex:1;min-width:200px">Volume voce: <b id="vvolT"></b><input id="vvol" type="range" min="100" max="300" step="25" style="padding:0;accent-color:var(--acc)"></label>
+        <button id="vtest">Prova la voce</button>
+      </div>
       <label style="margin-top:14px">Promemoria, uno per riga<textarea id="rem"></textarea></label>
       <p class="note">Frequenza massima stimata 220 − età = <b id="fcm"></b> bpm. Le calorie sono una stima basata su peso e intensità.</p>
     </div>
@@ -296,7 +299,7 @@ const SAMPLE=()=>[
  {id:uid(),name:'HIIT 20 minuti',steps:[S('risc',5,0,'Pedalata sciolta, 80 rpm'),...rep(6,S('sprint',0,30,'Resistenza alta, massima cadenza'),S('rec',1,30,'Resistenza bassa')),S('def',3)]},
  {id:uid(),name:'Piramide 30 minuti',steps:[S('risc',5),S('medio',3),S('veloce',2),S('sprint',1),S('rec',2),S('sprint',1),S('veloce',2),S('medio',3),S('rec',2),S('salita',4,0,'Resistenza alta, 60 rpm'),S('def',5)]},
  {id:uid(),name:'Fondo 40 minuti',steps:[S('risc',5),S('medio',30,0,'Ritmo costante, respiro regolare'),S('def',5)]}];
-const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nTogli il silenzioso e alza il volume\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare\nPrepara acqua e asciugamano'};
+const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nTogli il silenzioso e alza il volume\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare\nPrepara acqua e asciugamano'};
 let st={workouts:SAMPLE(),sel:null,hist:[],set:{...DEFSET},ts:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -342,11 +345,12 @@ function render(){
  $('wtot').innerHTML=`<div class="stat"><b>${wn}</b><span>allenamenti</span></div><div class="stat"><b>${Math.round(ws/60)}</b><span>minuti</span></div><div class="stat"><b>${wk}</b><span>kcal circa</span></div>`;
  $('pill').innerHTML=wn?`<span><b>${wn}</b>${wn===1?'allenamento':'allenamenti'} questa settimana</span><span><b>${Math.round(ws/60)}</b>min</span>`:'<span>Nessun allenamento questa settimana: si parte oggi!</span>';
  $('hist').innerHTML=st.hist.length?st.hist.slice(0,50).map((h,i)=>`<div class="hrow"><div class="ic">${esc(Math.round(h.s/60))}′</div><div><div class="n">${esc(h.n)}</div><div class="d">${esc(h.d)}</div></div><div class="v">${fmt(h.s)}<span>${esc(h.k)} kcal</span></div><button class="x" data-h="${i}" aria-label="Elimina dallo storico">×</button></div>`).join(''):'<p class="empty">Ancora nessun allenamento completato. Il primo comparirà qui.</p>';
- $('kg').value=st.set.kg;$('age').value=st.set.age;$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;$('fcm').textContent=fcm();
+ $('kg').value=st.set.kg;$('age').value=st.set.age;$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('vvol').value=st.set.vvol;$('vvolT').textContent=st.set.vvol+'%';$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;$('fcm').textContent=fcm();
 }
 ['kg','age'].forEach(k=>$(k).onchange=()=>{const v=+$(k).value;if(v>0){st.set[k]=v;save();render()}});
 ['voice','beep','duck','remOn'].forEach(k=>$(k).onchange=()=>{st.set[k]=$(k).checked;save()});
 $('rem').oninput=()=>{st.set.rem=$('rem').value;save()};
+$('vvol').oninput=()=>{st.set.vvol=+$('vvol').value;$('vvolT').textContent=st.set.vvol+'%';if(vG)vG.gain.value=st.set.vvol/100;save()};
 $('vtest').onclick=()=>{audio();play(['prova'])};
 $('ord').onclick=()=>{ord=!ord;render()};
 $('hist').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;
@@ -390,6 +394,8 @@ const sess=t=>{try{if(AS&&AS.type!==t)AS.type=t}catch(e){}};
 $('duckInfo').textContent=AS?'':'Su questo dispositivo le pagine web non possono abbassare la musica: la voce suonerà sopra la musica.';
 let duckT=0;
 /* voice: pre-recorded clips played with Web Audio, so iPhone music keeps playing */
+let vG=null;
+const vOut=()=>{if(!vG){vG=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-4;c.knee.value=2;c.ratio.value=20;c.attack.value=.002;c.release.value=.15;vG.connect(c).connect(ac.destination)}vG.gain.value=st.set.vvol/100;return vG};
 let VB=null,VJ=null,vRaw=null,vWait=null,vSrc=[],decoding=false;
 fetch('voce.json').then(r=>r.json()).then(j=>{VJ=j}).catch(()=>{});
 fetch('voce.m4a').then(r=>r.arrayBuffer()).then(b=>{vRaw=b;decodeV()}).catch(()=>{});
@@ -407,6 +413,7 @@ function unlockVel(){if(velOk)return;try{vel.src=wavUrl(new Float32Array(2205),2
 function duckPlay(keys){const sr=VB.sampleRate,src=VB.getChannelData(0),parts=[],lead=Math.round(sr*.35),gap=Math.round(sr*.06);let n=lead;
  for(const k of keys){const c=VJ[k];if(!c)continue;const a=Math.round(c[0]*sr),l=Math.round(c[1]*sr);parts.push([a,l]);n+=l+gap}
  const f=new Float32Array(n+Math.round(sr*.2));let o=lead;for(const[a,l]of parts){f.set(src.subarray(a,a+l),o);o+=l+gap}
+ const g=st.set.vvol/100;if(g!==1){const th=Math.tanh(g);for(let k=0;k<f.length;k++)f[k]=Math.tanh(f[k]*g)/th*.98}
  const back=()=>{clearTimeout(duckT);duckT=setTimeout(()=>{sess('ambient');try{ac&&ac.resume()}catch(e){}},350)};
  clearTimeout(duckT);try{vel.pause()}catch(e){}try{ac&&ac.suspend()}catch(e){}sess('transient');
  vel.onended=back;vel.onerror=back;vel.src=wavUrl(f,sr);const p=vel.play();if(p&&p.catch)p.catch(back);duckT=setTimeout(back,f.length/sr*1000+1500)}
@@ -415,7 +422,7 @@ function play(keys){if(!st.set.voice||!ac)return;if(!VB||!VJ){vWait=keys;return}
  if(st.set.duck&&AS){duckPlay(keys);return}
  vSrc.forEach(x=>{try{x.stop()}catch(e){}});vSrc=[];
  let t=ac.currentTime+.03;
- for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(ac.destination);x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}}
+ for(const k of keys){const c=VJ[k];if(!c)continue;const x=ac.createBufferSource();x.buffer=VB;x.connect(vOut());x.start(t,c[0],c[1]);vSrc.push(x);t+=c[1]+.06}}
 const durKeys=d=>{if(d<60)return['n'+Math.max(1,d),'secondi'];const m=Math.floor(d/60),x=d%60,k=m===1?['unminuto']:['n'+Math.min(m,120),'minuti'];if(x)k.push('e','n'+x,'secondi');return k};
 const beep=(f=880,d=.12)=>{if(!st.set.beep||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const announce=i=>{const s=P.w.steps[i];if(!s)return;play([s.t,...durKeys(s.d),...(i===P.w.steps.length-1&&i>0?['ultimo']:[])])};

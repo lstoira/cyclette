@@ -4,11 +4,27 @@
 La voce viene riprodotta con Web Audio invece che con la sintesi vocale di Safari,
 che su iPhone ferma la musica. Uso: python3 tools/make_voice.py  (dalla cartella cyclette)
 """
-import json, os, subprocess, tempfile, wave
+import array, json, math, os, subprocess, tempfile, wave
 
 VOICE = "Alice"
 RATE = 22050
 GAP = 0.25  # secondi di silenzio tra una clip e l'altra
+BOOST = 2.8  # guadagno prima del limitatore (circa +9 dB)
+CEIL = 0.97  # livello massimo dopo il limitatore
+
+
+def louder(data):
+    """Alza il volume e limita i picchi, cosi la voce si sente sopra la musica senza distorcere."""
+    x = array.array("h", data)
+    rel = math.exp(-1.0 / (0.08 * RATE))
+    env, out = 0.0, array.array("h", bytes(len(x) * 2))
+    for i, v in enumerate(x):
+        a = abs(v) / 32768.0 * BOOST
+        env = a if a > env else env * rel + a * (1 - rel)
+        g = BOOST * (CEIL / env if env > CEIL else 1.0)
+        y = v * g
+        out[i] = int(max(-32767, min(32767, y)))
+    return out.tobytes()
 
 NUM = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci",
        "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove"]
@@ -50,7 +66,7 @@ def main():
         subprocess.run(["say", "-v", VOICE, "-o", wav, "--data-format=LEI16@%d" % RATE, text], check=True)
         with wave.open(wav) as w:
             assert w.getnchannels() == 1 and w.getframerate() == RATE
-            data = w.readframes(w.getnframes())
+            data = louder(w.readframes(w.getnframes()))
         n = len(data) // 2
         index[key] = [round(pos / RATE, 3), round(n / RATE, 3)]
         frames.append(data + silence)
