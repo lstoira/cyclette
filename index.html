@@ -148,6 +148,13 @@ label.sw input:checked::after{transform:translateX(20px)}
 .done.open{display:grid}
 .done .box{max-height:100%;overflow-y:auto;background:var(--card);color:var(--ink);border-radius:26px;padding:28px;max-width:420px;width:100%;display:grid;gap:16px;text-align:center;justify-items:center}
 .done .medal{width:96px;height:96px}
+.done .box.left{text-align:left;justify-items:stretch}
+.isteps{max-height:34vh;overflow-y:auto;display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.isteps li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 10px;background:var(--soft);border-radius:10px;font-size:15px}
+.isteps li i{width:10px;height:22px;border-radius:3px;display:block}
+.isteps li span{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#16161a;color:#fff;padding:12px 18px;border-radius:14px;font-weight:600;z-index:20;opacity:0;pointer-events:none;transition:opacity .25s;max-width:calc(100% - 32px);text-align:center}
+.toast.on{opacity:1}
 @media(max-width:640px){.top{padding-bottom:84px}.top .wrap{grid-template-columns:minmax(0,1fr) 110px}.bike{width:110px}.top p{font-size:15px}.step{grid-template-columns:46px 66px 66px minmax(0,1fr) auto;row-gap:8px}.step .mvc{grid-column:1;grid-row:1/3}.step select{grid-column:2/5;grid-row:1}.step .ops{grid-column:5;grid-row:1;justify-content:end}.step .mi{grid-column:2;grid-row:2}.step .se{grid-column:3;grid-row:2}.step .nt{grid-column:4/6;grid-row:2}.prof{height:120px}.hero .btns{width:100%}.hero .go{flex:1}.hero .row{align-items:start}}
 @media(orientation:landscape) and (max-height:560px){
 .play{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto minmax(0,1fr);column-gap:22px;padding:max(10px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
@@ -193,7 +200,7 @@ label.sw input:checked::after{transform:translateX(20px)}
   <div class="hero" id="hero"></div>
 
   <section>
-    <div class="shead"><h2>I tuoi allenamenti</h2><button id="ord">Riordina</button></div>
+    <div class="shead"><h2>I tuoi allenamenti</h2><div class="btns"><button id="recv">Ricevi</button><button id="ord">Riordina</button></div></div>
     <div class="list" id="list"></div>
     <p class="note">I primi tre sono esempi: modificali o creane di nuovi. Tutto viene salvato su questo telefono.</p>
   </section>
@@ -282,6 +289,13 @@ label.sw input:checked::after{transform:translateX(20px)}
   <div class="btns" style="width:100%"><button id="preX">Annulla</button><button class="go" id="preGo" style="flex:1">Parti</button></div>
 </div></div>
 
+<div class="done" id="imp"><div class="box left">
+  <h2 id="impT">Allenamento ricevuto</h2>
+  <div id="impB" style="display:grid;gap:12px"></div>
+  <div class="btns"><button id="impNo">Rifiuta</button><button class="go plain" id="impOk" style="flex:1">Aggiungi ai miei</button></div>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+
 <div class="done" id="dn"><div class="box">
   <svg class="medal" viewBox="0 0 100 100" aria-hidden="true"><path d="M30 4 L44 40 L56 40 L70 4 L58 4 L50 26 L42 4Z" fill="#4c86f0"/><circle cx="50" cy="62" r="32" fill="#f5ab00"/><circle cx="50" cy="62" r="24" fill="#ffc94a"/><path d="M50 46 L55 57 L67 58 L58 66 L61 78 L50 72 L39 78 L42 66 L33 58 L45 57Z" fill="#fff"/></svg>
   <h2 id="dnT">Allenamento finito</h2>
@@ -335,8 +349,8 @@ function render(){
  if(w){const t=tot(w);$('hero').innerHTML=`<div class="row"><div><div class="num name">${esc(w.name)}</div><div class="sub">${w.steps.length} intervalli · massimo ${ZN[Math.max(...w.steps.map(s=>T[s.t][1]))].toLowerCase()}</div></div>
   <div class="stats"><div class="stat"><b>${mins(t)}</b><span>durata</span></div><div class="stat"><b>${kcalOf(w.steps)}</b><span>kcal circa</span></div></div></div>
   <div><div class="prof" id="hp"></div><div class="axis"><span>0:00</span><span>${fmt(t/2)}</span><span>${fmt(t)}</span></div></div>
-  <div class="row">${legend()}<div class="btns"><button id="edit">Modifica</button><button class="go" id="start">Inizia</button></div></div>`;
-  prof(w.steps,$('hp'));$('start').onclick=start;$('edit').onclick=()=>openEd(w.id)}
+  <div class="row">${legend()}<div class="btns"><button id="share">Condividi</button><button id="edit">Modifica</button><button class="go" id="start">Inizia</button></div></div>`;
+  prof(w.steps,$('hp'));$('start').onclick=start;$('share').onclick=()=>shareW(w);$('edit').onclick=()=>openEd(w.id)}
  else $('hero').innerHTML='<p class="empty">Nessun allenamento. Creane uno nuovo qui sotto.</p>';
  $('ord').textContent=ord?'Fatto':'Riordina';$('ord').style.display=st.workouts.length>1||ord?'':'none';
  $('list').innerHTML=st.workouts.map((x,i)=>`<div class="wk${x.id===st.sel?' on':''}${ord?' ordm':''}" data-id="${esc(x.id)}" role="button" tabindex="0"><span class="t">${esc(x.name)}</span><span class="m">${mins(tot(x))} · ${kcalOf(x.steps)} kcal · ${x.steps.length} intervalli</span><span class="prof small" data-p="${esc(x.id)}"></span>${ord?`<span class="mv"><button data-mv="-1" aria-label="Sposta su"${i?'':' disabled'}>↑</button><button data-mv="1" aria-label="Sposta giù"${i<st.workouts.length-1?'':' disabled'}>↓</button></span>`:`<button class="pl" data-go="${esc(x.id)}" aria-label="Inizia ${esc(x.name)}"></button>`}</div>`).join('')+(ord?'':'<button class="add" id="new">+ Nuovo allenamento</button>');
@@ -358,6 +372,38 @@ $('bvol').onchange=()=>{audio();beep(1760,.18)};
 $('vvol').oninput=()=>{st.set.vvol=+$('vvol').value;$('vvolT').textContent=st.set.vvol+'%';if(vG)vG.gain.value=st.set.vvol/100;save()};
 $('vtest').onclick=()=>{audio();play(['prova'])};
 $('ord').onclick=()=>{ord=!ord;render()};
+
+/* share: the workout travels inside the link (#w=...), nothing is uploaded anywhere */
+let toastT=0;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),2800)};
+const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const encW=w=>b64(new TextEncoder().encode(JSON.stringify({v:1,n:w.name,s:w.steps.map(x=>x.n?[x.t,x.d,x.n]:[x.t,x.d])})));
+const linkW=w=>location.origin+location.pathname+'#w='+encW(w);
+function decW(str){try{const m=String(str).match(/[#&?]w=([A-Za-z0-9_-]+)/)||String(str).trim().match(/^([A-Za-z0-9_-]{12,})$/);if(!m)return null;
+ let b=m[1].replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';const bin=atob(b),j=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));
+ if(!j||!Array.isArray(j.s)||!j.s.length||j.s.length>300)return null;
+ const steps=j.s.map(a=>Array.isArray(a)&&T[a[0]]&&Number.isInteger(a[1])&&a[1]>0&&a[1]<=10800?{t:a[0],d:a[1],n:String(a[2]||'').slice(0,60)}:null);
+ if(steps.some(x=>!x))return null;return{name:String(j.n||'Allenamento').slice(0,40)||'Allenamento',steps}}catch(e){return null}}
+async function shareW(w){const url=linkW(w),text='Ti mando il mio allenamento in cyclette "'+w.name+'" ('+mins(tot(w))+'). Aprilo e scegli se aggiungerlo:';
+ if(navigator.share){try{await navigator.share({title:w.name,text,url});return}catch(e){if(e&&e.name==='AbortError')return}}
+ try{await navigator.clipboard.writeText(url);toast('Link copiato: incollalo in un messaggio')}catch(e){openRecvText(url,'Copia questo link e mandalo:')}}
+let inc=null;
+function showInc(w){inc=w;const t=tot(w);$('impT').textContent='Allenamento ricevuto';
+ $('impB').innerHTML=`<div><div class="num" style="font-size:28px">${esc(w.name)}</div><div class="sub">${mins(t)} · ${kcalOf(w.steps)} kcal circa · ${w.steps.length} intervalli</div></div>
+  <div class="prof" id="impP" style="height:70px"></div>
+  <ul class="isteps">${w.steps.map(x=>`<li><i style="background:${ZC[T[x.t][1]]}"></i><b style="font-weight:600">${esc(T[x.t][0])}${x.n?` <small style="color:var(--mut);font-weight:400">${esc(x.n)}</small>`:''}</b><span>${fmt(x.d)}</span></li>`).join('')}</ul>
+  <p class="note" style="margin:0">Viene aggiunto solo se tocchi "Aggiungi ai miei". Potrai modificarlo o eliminarlo quando vuoi.${navigator.standalone===false?' Se usi l\'app dalla schermata Home, copia il link, apri l\'app e tocca "Ricevi".':''}</p>`;
+ prof(w.steps,$('impP'));$('impOk').style.display='';$('impNo').textContent='Rifiuta';$('imp').classList.add('open')}
+function openRecvText(val,msg){inc=null;$('impT').textContent=val?'Condividi':'Ricevi un allenamento';
+ $('impB').innerHTML=`<p style="margin:0">${esc(msg||'Incolla qui il link dell\'allenamento che hai ricevuto.')}</p><textarea id="impX" style="min-height:90px">${esc(val||'')}</textarea>${val?'':'<button id="impPaste">Incolla dagli appunti</button><p class="note" id="impE" style="margin:0;color:var(--z4)"></p>'}`;
+ $('impOk').style.display=val?'none':'';$('impOk').textContent='Mostra allenamento';$('impNo').textContent=val?'Chiudi':'Annulla';$('imp').classList.add('open');
+ if(!val){$('impPaste').onclick=async()=>{try{$('impX').value=await navigator.clipboard.readText();tryText()}catch(e){$('impE').textContent='Non riesco a leggere gli appunti: tieni premuto nel riquadro e scegli Incolla.'}}}else{$('impX').select()}}
+function tryText(){const w=decW($('impX').value);if(w){$('impOk').textContent='Aggiungi ai miei';showInc(w)}else $('impE').textContent='Questo non sembra un link di allenamento valido.'}
+$('recv').onclick=()=>openRecvText('');
+$('impNo').onclick=()=>{const was=!!inc;inc=null;$('imp').classList.remove('open');$('impOk').textContent='Aggiungi ai miei';if(was)toast('Allenamento rifiutato')};
+$('impOk').onclick=()=>{if(!inc){tryText();return}let name=inc.name;const names=new Set(st.workouts.map(x=>x.name));for(let k=2;names.has(name);k++)name=inc.name+' ('+k+')';
+ const w={id:uid(),name,steps:inc.steps};st.workouts.push(w);st.sel=w.id;inc=null;save();render();$('imp').classList.remove('open');$('impOk').textContent='Aggiungi ai miei';toast('Aggiunto: '+name);window.scrollTo({top:0,behavior:'smooth'})};
+const checkHash=()=>{if(!/[#&]w=/.test(location.hash))return;const w=decW(location.hash);try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}if(w)showInc(w);else toast('Il link dell\'allenamento non è valido')};
+window.addEventListener('hashchange',checkHash);
 $('hist').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;
  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Elimina';setTimeout(()=>{if(b.isConnected){b.classList.remove('arm');b.textContent='×'}},3000);return}
  st.hist.splice(+b.dataset.h,1);save();render()});
@@ -471,6 +517,7 @@ $('dnOk').onclick=()=>$('dn').classList.remove('open');
 document.addEventListener('visibilitychange',()=>{wake();if(P&&!document.hidden){if(P.run)getLock();tick()}});
 document.addEventListener('keydown',e=>{if(!P)return;if(e.code==='Space'){e.preventDefault();pause()}if(e.key==='ArrowRight')jump(1);if(e.key==='ArrowLeft')jump(-1)});
 render();
+checkHash();
 }
 </script>
 </body>
