@@ -89,6 +89,12 @@ section{padding-top:clamp(30px,5vw,52px)}
 .wk.ordm .t{padding-right:104px}
 textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;min-height:120px;resize:vertical}
 .rem{list-style:none;padding:0;margin:0;text-align:left;width:100%;display:grid;gap:8px}
+.zt{width:100%;border-collapse:collapse;font-size:15px}
+.zt th,.zt td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+.zt th{color:var(--mut);font-weight:500;font-size:14px}
+.zt .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:480px){.zt .pc{display:none}}
+.zt td i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
 .rem li{background:var(--soft);border-radius:12px;padding:10px 14px;font-weight:600}
 .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
 label{display:grid;gap:6px;font-size:14px;color:var(--mut)}
@@ -221,6 +227,7 @@ label.sw input:checked::after{transform:translateX(20px)}
       <div class="set">
         <label>Peso (kg)<input id="kg" type="number" inputmode="decimal" min="30" max="200"></label>
         <label>Età<input id="age" type="number" inputmode="numeric" min="10" max="99"></label>
+        <label>FC massima (bpm)<input id="fcmax" type="number" inputmode="numeric" min="100" max="230" placeholder="automatica"></label>
         <label class="sw">Indicazioni a voce<input id="voice" type="checkbox"></label>
         <label class="sw">Bip negli ultimi 5 secondi<input id="beep" type="checkbox"></label>
         <label>Volume bip: <b id="bvolT"></b><input id="bvol" type="range" min="50" max="300" step="25" style="padding:0;accent-color:var(--acc)"></label>
@@ -233,7 +240,9 @@ label.sw input:checked::after{transform:translateX(20px)}
         <button id="vtest">Prova la voce</button>
       </div>
       <label style="margin-top:14px">Promemoria, uno per riga<textarea id="rem"></textarea></label>
-      <p class="note">Frequenza massima stimata 220 − età = <b id="fcm"></b> bpm. Le calorie sono una stima basata su peso e intensità.</p>
+      <p class="note" id="fcmNote"></p>
+      <div style="overflow-x:auto;margin-top:10px"><table class="zt"><thead><tr><th>Zona</th><th>Intervalli</th><th class="r pc">% FC max</th><th class="r">bpm</th></tr></thead><tbody id="ztab"></tbody></table></div>
+      <p class="note">Le calorie sono una stima basata su peso e intensità.</p>
     </div>
   </section>
 </main>
@@ -314,7 +323,7 @@ const SAMPLE=()=>[
  {id:uid(),name:'HIIT 20 minuti',steps:[S('risc',5,0,'Pedalata sciolta, 80 rpm'),...rep(6,S('sprint',0,30,'Resistenza alta, massima cadenza'),S('rec',1,30,'Resistenza bassa')),S('def',3)]},
  {id:uid(),name:'Piramide 30 minuti',steps:[S('risc',5),S('medio',3),S('veloce',2),S('sprint',1),S('rec',2),S('sprint',1),S('veloce',2),S('medio',3),S('rec',2),S('salita',4,0,'Resistenza alta, 60 rpm'),S('def',5)]},
  {id:uid(),name:'Fondo 40 minuti',steps:[S('risc',5),S('medio',30,0,'Ritmo costante, respiro regolare'),S('def',5)]}];
-const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'};
+const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,fcmax:0,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'};
 let st={workouts:SAMPLE(),sel:null,hist:[],set:{...DEFSET},ts:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -322,7 +331,8 @@ const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floo
 const mins=s=>Math.round(s/60)+' min';
 const tot=w=>w.steps.reduce((a,b)=>a+b.d,0);
 const kcalOf=(steps,upTo=Infinity)=>{let a=0,t=0;for(const s of steps){const d=Math.max(0,Math.min(s.d,upTo-t));a+=MET[T[s.t][1]]*st.set.kg*d/3600;t+=s.d;if(t>=upTo)break}return Math.round(a)};
-const fcm=()=>220-st.set.age;
+const fcmAuto=()=>Math.round(208-.7*st.set.age);
+const fcm=()=>st.set.fcmax>0?st.set.fcmax:fcmAuto();
 const bpm=z=>Math.round(fcm()*ZP[z][0]/100)+'–'+Math.round(fcm()*ZP[z][1]/100)+' bpm';
 const cur=()=>st.workouts.find(w=>w.id===st.sel)||st.workouts[0];
 const prof=(steps,el,cls='')=>{el.className='prof '+cls;el.innerHTML=steps.map(s=>{const z=T[s.t][1];return`<i style="flex-grow:${s.d};height:${22+z*19.5}%;background-color:${ZC[z]}" title="${esc(T[s.t][0])} ${fmt(s.d)}"></i>`}).join('')+(cls.includes('mk')?'<b class="mark"></b>':'')};
@@ -362,8 +372,11 @@ function render(){
  $('wtot').innerHTML=`<div class="stat"><b>${wn}</b><span>allenamenti</span></div><div class="stat"><b>${Math.round(ws/60)}</b><span>minuti</span></div><div class="stat"><b>${wk}</b><span>kcal circa</span></div>`;
  $('pill').innerHTML=wn?`<span><b>${wn}</b>${wn===1?'allenamento':'allenamenti'} questa settimana</span><span><b>${Math.round(ws/60)}</b>min</span>`:'<span>Nessun allenamento questa settimana: si parte oggi!</span>';
  $('hist').innerHTML=st.hist.length?st.hist.slice(0,50).map((h,i)=>`<div class="hrow"><div class="ic">${esc(Math.round(h.s/60))}′</div><div><div class="n">${esc(h.n)}</div><div class="d">${esc(h.d)}</div></div><div class="v">${fmt(h.s)}<span>${esc(h.k)} kcal</span></div><button class="x" data-h="${i}" aria-label="Elimina dallo storico">×</button></div>`).join(''):'<p class="empty">Ancora nessun allenamento completato. Il primo comparirà qui.</p>';
- $('kg').value=st.set.kg;$('age').value=st.set.age;$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('vvol').value=st.set.vvol;$('bvol').value=st.set.bvol;$('bvolT').textContent=st.set.bvol+'%';$('vvolT').textContent=st.set.vvol+'%';$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;$('fcm').textContent=fcm();
+ $('kg').value=st.set.kg;$('age').value=st.set.age;if(document.activeElement!==$('fcmax'))$('fcmax').value=st.set.fcmax||'';$('fcmax').placeholder='automatica: '+fcmAuto();
+ $('fcmNote').textContent=st.set.fcmax>0?'Uso la tua FC massima: '+st.set.fcmax+' bpm. Cancella il valore per tornare alla stima automatica ('+fcmAuto()+' bpm).':'FC massima stimata 208 − 0,7 × età = '+fcmAuto()+' bpm. Se lo smartwatch ti ha misurato un valore più alto durante uno sprint, scrivi quello.';
+ $('ztab').innerHTML=[1,2,3,4].map(z=>`<tr><td style="white-space:nowrap"><i style="background:${ZC[z]}"></i>${ZN[z]}</td><td>${Object.values(T).filter(v=>v[1]===z).map(v=>v[0]).join(', ')}</td><td class="r pc">${ZP[z][0]}–${ZP[z][1]}%</td><td class="r">${bpm(z).replace(' bpm','')}</td></tr>`).join('');$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('vvol').value=st.set.vvol;$('bvol').value=st.set.bvol;$('bvolT').textContent=st.set.bvol+'%';$('vvolT').textContent=st.set.vvol+'%';$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;
 }
+$('fcmax').onchange=()=>{const v=Math.round(+$('fcmax').value);st.set.fcmax=v>=100&&v<=230?v:0;save();render()};
 ['kg','age'].forEach(k=>$(k).onchange=()=>{const v=+$(k).value;if(v>0){st.set[k]=v;save();render()}});
 ['voice','beep','duck','remOn'].forEach(k=>$(k).onchange=()=>{st.set[k]=$(k).checked;save()});
 $('rem').oninput=()=>{st.set.rem=$('rem').value;save()};
