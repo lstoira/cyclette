@@ -243,7 +243,8 @@ label.sw input:checked::after{transform:translateX(20px)}
       <label style="margin-top:14px">Correzione zone: <b id="calT"></b><input id="cal" type="range" min="-10" max="25" step="1" style="padding:0;accent-color:var(--acc)"></label>
       <p class="note" id="fcmNote"></p>
       <div style="overflow-x:auto;margin-top:10px"><table class="zt"><thead><tr><th>Zona</th><th>Intervalli</th><th class="r pc">% FC max</th><th class="r">bpm</th></tr></thead><tbody id="ztab"></tbody></table></div>
-      <p class="note">Le calorie sono una stima basata su peso e intensità.</p>
+      <label style="margin-top:18px">Correzione calorie: <b id="kcorT"></b><input id="kcor" type="range" min="-30" max="80" step="1" style="padding:0;accent-color:var(--acc)"></label>
+      <p class="note">Le calorie sono una stima basata su peso, durata e intensità degli intervalli, non sul battito reale. Sposta il cursore finché coincidono con quelle dell'orologio. Lo storico già salvato non cambia.</p>
     </div>
   </section>
 </main>
@@ -324,14 +325,14 @@ const SAMPLE=()=>[
  {id:uid(),name:'HIIT 20 minuti',steps:[S('risc',5,0,'Pedalata sciolta, 80 rpm'),...rep(6,S('sprint',0,30,'Resistenza alta, massima cadenza'),S('rec',1,30,'Resistenza bassa')),S('def',3)]},
  {id:uid(),name:'Piramide 30 minuti',steps:[S('risc',5),S('medio',3),S('veloce',2),S('sprint',1),S('rec',2),S('sprint',1),S('veloce',2),S('medio',3),S('rec',2),S('salita',4,0,'Resistenza alta, 60 rpm'),S('def',5)]},
  {id:uid(),name:'Fondo 40 minuti',steps:[S('risc',5),S('medio',30,0,'Ritmo costante, respiro regolare'),S('def',5)]}];
-const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,fcmax:0,cal:0,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'};
+const DEFSET={kg:75,age:45,voice:true,beep:true,duck:true,vvol:150,bvol:200,fcmax:0,cal:0,kcor:0,remOn:true,rem:'Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'};
 let st={workouts:SAMPLE(),sel:null,hist:[],set:{...DEFSET},ts:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 const mins=s=>Math.round(s/60)+' min';
 const tot=w=>w.steps.reduce((a,b)=>a+b.d,0);
-const kcalOf=(steps,upTo=Infinity)=>{let a=0,t=0;for(const s of steps){const d=Math.max(0,Math.min(s.d,upTo-t));a+=MET[T[s.t][1]]*st.set.kg*d/3600;t+=s.d;if(t>=upTo)break}return Math.round(a)};
+const kcalOf=(steps,upTo=Infinity)=>{let a=0,t=0;for(const s of steps){const d=Math.max(0,Math.min(s.d,upTo-t));a+=MET[T[s.t][1]]*st.set.kg*d/3600;t+=s.d;if(t>=upTo)break}return Math.round(a*(1+st.set.kcor/100))};
 const fcmAuto=()=>Math.round(208-.7*st.set.age);
 const fcmBase=()=>st.set.fcmax>0?st.set.fcmax:fcmAuto();
 const fcm=()=>Math.round(fcmBase()*(1+st.set.cal/100));
@@ -345,6 +346,8 @@ let canSave=false;try{localStorage.setItem('cy_t','1');canSave=localStorage.getI
 if(!canSave){const n=document.createElement('div');n.id='nosave';n.textContent='Attenzione: aperta da qui, l\'app non riesce a salvare allenamenti e storico. Le modifiche si perdono quando la chiudi.';n.style.cssText='background:#d60f52;color:#fff;padding:12px 16px;font-weight:600;text-align:center';document.body.prepend(n)}
 try{const l=JSON.parse(localStorage.getItem('cyclette')||'null');if(l&&l.workouts)st=l}catch(e){}
 st.set={...DEFSET,...st.set};
+/* watch reads 25-30% more: app = 0.725 x watch, so x1.38 */
+if(!st.set.kcorV){st.set.kcorV=1;if(st.ts)st.set.kcor=38}
 if(!st.set.calV){st.set.calV=1;if(st.ts)st.set.cal=12}
 if(!st.set.duckV){st.set.duckV=1;st.set.duck=false}
 if((st.set.remV||0)<3){st.set.remV=3;st.set.rem='Fai partire l\'allenamento sullo smartwatch\nGira il telefono in orizzontale\nAvvia la musica che vuoi ascoltare'}
@@ -376,10 +379,11 @@ function render(){
  $('pill').innerHTML=wn?`<span><b>${wn}</b>${wn===1?'allenamento':'allenamenti'} questa settimana</span><span><b>${Math.round(ws/60)}</b>min</span>`:'<span>Nessun allenamento questa settimana: si parte oggi!</span>';
  $('hist').innerHTML=st.hist.length?st.hist.slice(0,50).map((h,i)=>`<div class="hrow"><div class="ic">${esc(Math.round(h.s/60))}′</div><div><div class="n">${esc(h.n)}</div><div class="d">${esc(h.d)}</div></div><div class="v">${fmt(h.s)}<span>${esc(h.k)} kcal</span></div><button class="x" data-h="${i}" aria-label="Elimina dallo storico">×</button></div>`).join(''):'<p class="empty">Ancora nessun allenamento completato. Il primo comparirà qui.</p>';
  $('kg').value=st.set.kg;$('age').value=st.set.age;if(document.activeElement!==$('fcmax'))$('fcmax').value=st.set.fcmax||'';$('fcmax').placeholder='automatica: '+fcmAuto();
- $('cal').value=st.set.cal;$('calT').textContent=(st.set.cal>0?'+':'')+st.set.cal+'%';
+ $('kcor').value=st.set.kcor;$('kcorT').textContent=(st.set.kcor>0?'+':'')+st.set.kcor+'%';$('cal').value=st.set.cal;$('calT').textContent=(st.set.cal>0?'+':'')+st.set.cal+'%';
  $('fcmNote').textContent=(st.set.cal?'Tutte le soglie sono alzate del '+st.set.cal+'%: FC massima usata '+fcm()+' bpm. ':'')+(st.set.fcmax>0?'Uso la tua FC massima: '+st.set.fcmax+' bpm. Cancella il valore per tornare alla stima automatica ('+fcmAuto()+' bpm).':'FC massima stimata 208 − 0,7 × età = '+fcmAuto()+' bpm. Se lo smartwatch ti ha misurato un valore più alto durante uno sprint, scrivi quello.');
  $('ztab').innerHTML=[1,2,3,4].map(z=>`<tr><td style="white-space:nowrap"><i style="background:${ZC[z]}"></i>${ZN[z]}</td><td>${Object.values(T).filter(v=>v[1]===z).map(v=>v[0]).join(', ')}</td><td class="r pc">${ZP[z][0]}–${ZP[z][1]}%</td><td class="r">${bpm(z).replace(' bpm','')}</td></tr>`).join('');$('voice').checked=st.set.voice;$('beep').checked=st.set.beep;$('duck').checked=st.set.duck;$('vvol').value=st.set.vvol;$('bvol').value=st.set.bvol;$('bvolT').textContent=st.set.bvol+'%';$('vvolT').textContent=st.set.vvol+'%';$('remOn').checked=st.set.remOn;if(document.activeElement!==$('rem'))$('rem').value=st.set.rem;
 }
+$('kcor').oninput=()=>{st.set.kcor=+$('kcor').value;save();render()};
 $('cal').oninput=()=>{st.set.cal=+$('cal').value;save();render()};
 $('fcmax').onchange=()=>{const v=Math.round(+$('fcmax').value);st.set.fcmax=v>=100&&v<=230?v:0;save();render()};
 ['kg','age'].forEach(k=>$(k).onchange=()=>{const v=+$(k).value;if(v>0){st.set[k]=v;save();render()}});
