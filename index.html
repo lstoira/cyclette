@@ -137,9 +137,9 @@ label.sw input:checked::after{transform:translateX(20px)}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .chips span{background:rgba(0,0,0,.14);border-radius:99px;padding:6px 14px;font-weight:600;font-size:16px}
 .chips span:empty{display:none}
-.tctl{display:flex;align-items:center;gap:8px;width:100%;max-width:460px}
-.tctl .sn{flex:1;font-size:clamp(24px,7.4vw,60px)}
-.tctl button{flex:none;width:56px;min-height:56px;padding:0;border:0;border-radius:18px;font-size:30px;line-height:1;font-weight:800;background:rgba(255,255,255,.24);color:inherit}
+.tctl{display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.tctl span{width:230px;text-align:center;font-weight:650;font-size:clamp(13px,3.75vw,17px);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tctl button{flex:none;width:54px;min-height:48px;padding:0;border:0;border-radius:16px;font-size:28px;line-height:1;font-weight:800;background:rgba(255,255,255,.24);color:inherit}
 .play.z2 .tctl button{background:rgba(0,0,0,.12)}
 .tctl button:disabled{opacity:.3}
 .play button{touch-action:manipulation}
@@ -176,7 +176,7 @@ label.sw input:checked::after{transform:translateX(20px)}
 .play .mid{gap:6px}
 .play .sn{font-size:clamp(24px,8vh,42px)}
 .ring{--R:min(47vh,36vw,300px)}
-.tctl .sn{font-size:clamp(24px,8vh,38px)}.tctl button{min-height:50px}
+.tctl span{font-size:15px}.tctl button{min-height:44px}
 .chips{gap:6px}.chips span{font-size:14px;padding:4px 10px}
 .play .side{justify-content:center;gap:6px}
 .play .nx{margin:0}
@@ -284,9 +284,10 @@ label.sw input:checked::after{transform:translateX(20px)}
 <div class="play" id="pl">
   <div class="hd"><span id="plEl">0:00</span><span id="plNm"></span><span id="plRm">0:00</span></div>
   <div class="mid">
-    <div class="tctl"><button id="plZd" aria-label="Tipo di intervallo precedente, più facile">−</button><div class="sn" id="plSn" aria-live="polite"></div><button id="plZu" aria-label="Tipo di intervallo successivo, più intenso">+</button></div>
+    <div class="sn" id="plSn"></div>
     <div class="ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="45"/><circle class="pg" id="plPg" cx="50" cy="50" r="45"/></svg><div class="cd" id="plCd">0:00</div></div>
-    <div class="chips"><span id="plZt"></span><span id="plNt"></span></div>
+    <div class="tctl"><button id="plZd" aria-label="Tipo di intervallo precedente, più facile">−</button><span id="plZt" aria-live="polite"></span><button id="plZu" aria-label="Tipo di intervallo successivo, più intenso">+</button></div>
+    <div class="chips"><span id="plNt"></span></div>
   </div>
   <div class="side">
   <div class="nx"><span class="ix">Intervallo <b id="plIx">1</b><span id="plN">/1</span></span><span id="plNx"></span></div>
@@ -537,7 +538,7 @@ $('plZd').onclick=()=>stepType(-1);$('plZu').onclick=()=>stepType(1);
 const elapsed=()=>P.base+(P.run?(Date.now()-P.run)/1000:0);
 function tick(){if(!P)return;const e=Math.min(elapsed(),P.total);let i=P.ends.findIndex(x=>e<x);if(i<0){finish(true);return}
  const s=P.w.steps[i],z=T[s.t][1],left=P.ends[i]-e,sl=Math.ceil(left);
- if(i!==P.idx){P.idx=i;[...$('plProf').querySelectorAll('i')].forEach((b,k)=>{b.className=k<i?'past':k===i?'now':''});const n2=P.w.steps[i+2];$('plNx2').textContent=n2?'Dopo: '+T[n2.t][0]+' '+fmt(n2.d):'';$('plIx').textContent=i+1;$('plN').textContent='/'+P.w.steps.length;$('pl').className='play open z'+z;$('plSn').textContent=T[s.t][0];$('plZt').textContent=bpm(z);$('plNt').textContent=s.n||'';const n=P.w.steps[i+1];$('plNx').textContent=n?'Poi: '+T[n.t][0]+' '+fmt(n.d):'Ultimo intervallo, forza!';$('plZd').disabled=s.t===ORD[0];$('plZu').disabled=s.t===ORD[ORD.length-1];if(P.run&&!P.quiet){announce(i);beep(2093,.3)}P.quiet=false}
+ if(i!==P.idx){P.idx=i;[...$('plProf').querySelectorAll('i')].forEach((b,k)=>{b.className=k<i?'past':k===i?'now':''});const n2=P.w.steps[i+2];$('plNx2').textContent=n2?'Dopo: '+T[n2.t][0]+' '+fmt(n2.d):'';$('plIx').textContent=i+1;$('plN').textContent='/'+P.w.steps.length;$('pl').className='play open z'+z;$('plSn').textContent=T[s.t][0];$('plZt').textContent=T[s.t][0]+' · '+bpm(z);$('plNt').textContent=s.n||'';const n=P.w.steps[i+1];$('plNx').textContent=n?'Poi: '+T[n.t][0]+' '+fmt(n.d):'Ultimo intervallo, forza!';$('plZd').disabled=s.t===ORD[0];$('plZu').disabled=s.t===ORD[ORD.length-1];if(P.run&&!P.quiet){announce(i);beep(2093,.3)}P.quiet=false}
  if(P.run&&sl!==P.last){P.last=sl;if(sl<=5&&sl>=1)beep(sl===1?2350:1760,sl===1?.35:.18)}
  $('plCd').textContent=fmt(left);$('plPg').style.strokeDashoffset=283*(left/s.d);$('plEl').textContent=fmt(e);$('plRm').textContent='−'+fmt(P.total-e);
  const m=$('plProf').querySelector('.mark');if(m)m.style.left='calc('+(100*e/P.total)+'% - 2px)'}
