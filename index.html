@@ -138,10 +138,14 @@ label.sw input:checked::after{transform:translateX(20px)}
 .chips span{background:rgba(0,0,0,.14);border-radius:99px;padding:6px 14px;font-weight:600;font-size:16px}
 .chips span:empty{display:none}
 .zctl{display:flex;align-items:center;justify-content:center;gap:10px}
-.zctl span{min-width:190px;font-weight:650;font-size:17px;font-variant-numeric:tabular-nums}
-.zctl button{width:56px;min-height:48px;padding:0;border:0;border-radius:16px;font-size:28px;line-height:1;font-weight:800;background:rgba(255,255,255,.24);color:inherit}
+.zctl span{font-weight:650;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.zctl button{min-height:48px;padding:0 16px;border:0;border-radius:16px;font-size:16px;font-weight:700;white-space:nowrap;background:rgba(255,255,255,.24);color:inherit}
 .play.z2 .zctl button{background:rgba(0,0,0,.12)}
-.zctl button:disabled{opacity:.3}
+.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
+.tgrid button{min-height:60px;padding:4px 6px;border:3px solid transparent;color:#fff;font-size:16px;line-height:1.2;touch-action:manipulation}
+.tgrid button.b2{color:#2a1a00}
+.tgrid button.on{border-color:var(--ink)}
+.tgrid small{display:block;font-weight:500;font-size:13px}
 .play button{touch-action:manipulation}
 .play .side{display:flex;flex-direction:column}
 .play .nx{font-size:17px;font-weight:600;margin:8px 0;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -176,7 +180,8 @@ label.sw input:checked::after{transform:translateX(20px)}
 .play .mid{gap:6px}
 .play .sn{font-size:clamp(24px,8vh,42px)}
 .ring{--R:min(47vh,36vw,300px)}
-.zctl span{min-width:165px;font-size:15px}.zctl button{min-height:44px}
+.zctl span{font-size:15px}.zctl button{min-height:44px;font-size:15px;padding:0 12px}
+#typ .box{max-width:680px;padding:16px;gap:10px}.tgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .chips{gap:6px}.chips span{font-size:14px;padding:4px 10px}
 .play .side{justify-content:center;gap:6px}
 .play .nx{margin:0}
@@ -286,7 +291,7 @@ label.sw input:checked::after{transform:translateX(20px)}
   <div class="mid">
     <div class="sn" id="plSn"></div>
     <div class="ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="45"/><circle class="pg" id="plPg" cx="50" cy="50" r="45"/></svg><div class="cd" id="plCd">0:00</div></div>
-    <div class="zctl"><button id="plZd" aria-label="Zona più facile">−</button><span id="plZt"></span><button id="plZu" aria-label="Zona più intensa">+</button></div>
+    <div class="zctl"><span id="plZt"></span><button id="plTy">Cambia tipo</button></div>
     <div class="chips"><span id="plNt"></span></div>
   </div>
   <div class="side">
@@ -301,6 +306,12 @@ label.sw input:checked::after{transform:translateX(20px)}
   </div>
   </div>
 </div>
+
+<div class="done" id="typ"><div class="box">
+  <h2>Cambia tipo di intervallo</h2>
+  <div class="tgrid" id="typG"></div>
+  <button id="typX" style="width:100%">Annulla</button>
+</div></div>
 
 <div class="done" id="pre"><div class="box">
   <h2>Prima di partire</h2>
@@ -527,23 +538,27 @@ function go(){const w=cur();if(!w||!w.steps.length)return;
  P={w:{...w,steps:w.steps.map(x=>({...x,t0:x.t,n0:x.n}))},ends,total:t,base:0,run:Date.now(),idx:-1,last:-1,skip:0,met:0,mpos:0,quiet:false};$('pl').classList.add('open');$('plNm').textContent=w.name;$('plPp').textContent='Pausa';prof(w.steps,$('plProf'),'mk');getLock();tick();P.iv=setInterval(tick,200)}
 /* calories: MET-seconds actually ridden, added up at every zone change, jump and finish */
 function accrue(to){let a=0;P.w.steps.forEach((x,k)=>{const from=k?P.ends[k-1]:0,d=Math.min(to,P.ends[k])-Math.max(P.mpos,from);if(d>0)a+=d*MET[T[x.t][1]]});P.met+=a;P.mpos=to}
-/* change the zone of the current interval only; going back to its own zone restores its name and note */
-const ZT=['','lento','medio','veloce','sprint'];
-function zone(d){if(!P)return;tick();if(!P)return;const s=P.w.steps[P.idx],z=T[s.t][1]+d;if(z<1||z>4)return;
- accrue(Math.min(elapsed(),P.total));const own=T[s.t0][1]===z;s.t=own?s.t0:ZT[z];s.n=own?s.n0:'';
- prof(P.w.steps,$('plProf'),'mk');P.idx=-1;P.quiet=true;tick();if(P&&P.run)play([s.t])}
-$('plZd').onclick=()=>zone(-1);$('plZu').onclick=()=>zone(1);
+/* change the type of the current interval only; going back to its own type restores its note */
+const typClose=()=>$('typ').classList.remove('open');
+function typOpen(){if(!P)return;tick();if(!P)return;const t=P.w.steps[P.idx].t;
+ $('typG').innerHTML=Object.keys(T).sort((a,b)=>T[a][1]-T[b][1]).map(k=>`<button data-t="${k}" class="b${T[k][1]}${k===t?' on':''}" style="background:${ZC[T[k][1]]}">${T[k][0]}<small>${ZN[T[k][1]]}</small></button>`).join('');
+ $('typ').classList.add('open')}
+function setType(t){typClose();if(!P)return;tick();if(!P)return;const s=P.w.steps[P.idx];if(s.t===t)return;
+ accrue(Math.min(elapsed(),P.total));s.t=t;s.n=t===s.t0?s.n0:'';
+ prof(P.w.steps,$('plProf'),'mk');P.idx=-1;P.quiet=true;tick();if(P&&P.run)play([t])}
+$('plTy').onclick=typOpen;$('typX').onclick=typClose;
+$('typG').onclick=e=>{const b=e.target.closest('[data-t]');if(b&&$('typ').classList.contains('open'))setType(b.dataset.t)};
 const elapsed=()=>P.base+(P.run?(Date.now()-P.run)/1000:0);
 function tick(){if(!P)return;const e=Math.min(elapsed(),P.total);let i=P.ends.findIndex(x=>e<x);if(i<0){finish(true);return}
  const s=P.w.steps[i],z=T[s.t][1],left=P.ends[i]-e,sl=Math.ceil(left);
- if(i!==P.idx){P.idx=i;[...$('plProf').querySelectorAll('i')].forEach((b,k)=>{b.className=k<i?'past':k===i?'now':''});const n2=P.w.steps[i+2];$('plNx2').textContent=n2?'Dopo: '+T[n2.t][0]+' '+fmt(n2.d):'';$('plIx').textContent=i+1;$('plN').textContent='/'+P.w.steps.length;$('pl').className='play open z'+z;$('plSn').textContent=T[s.t][0];$('plZt').textContent=ZN[z]+' · '+bpm(z);$('plNt').textContent=s.n||'';const n=P.w.steps[i+1];$('plNx').textContent=n?'Poi: '+T[n.t][0]+' '+fmt(n.d):'Ultimo intervallo, forza!';$('plZd').disabled=z<2;$('plZu').disabled=z>3;if(P.run&&!P.quiet){announce(i);beep(2093,.3)}P.quiet=false}
+ if(i!==P.idx){P.idx=i;[...$('plProf').querySelectorAll('i')].forEach((b,k)=>{b.className=k<i?'past':k===i?'now':''});const n2=P.w.steps[i+2];$('plNx2').textContent=n2?'Dopo: '+T[n2.t][0]+' '+fmt(n2.d):'';$('plIx').textContent=i+1;$('plN').textContent='/'+P.w.steps.length;$('pl').className='play open z'+z;$('plSn').textContent=T[s.t][0];$('plZt').textContent=ZN[z]+' · '+bpm(z);$('plNt').textContent=s.n||'';const n=P.w.steps[i+1];$('plNx').textContent=n?'Poi: '+T[n.t][0]+' '+fmt(n.d):'Ultimo intervallo, forza!';typClose();if(P.run&&!P.quiet){announce(i);beep(2093,.3)}P.quiet=false}
  if(P.run&&sl!==P.last){P.last=sl;if(sl<=5&&sl>=1)beep(sl===1?2350:1760,sl===1?.35:.18)}
  $('plCd').textContent=fmt(left);$('plPg').style.strokeDashoffset=283*(left/s.d);$('plEl').textContent=fmt(e);$('plRm').textContent='−'+fmt(P.total-e);
  const m=$('plProf').querySelector('.mark');if(m)m.style.left='calc('+(100*e/P.total)+'% - 2px)'}
 function pause(){if(!P)return;if(P.run){P.base=elapsed();P.run=0;$('plPp').textContent='Riprendi';play(['pausa'])}else{P.run=Date.now();$('plPp').textContent='Pausa';P.idx=-1;getLock()}tick()}
 function jump(d){if(!P)return;const e=elapsed(),i=Math.max(0,P.ends.findIndex(x=>e<x));let j=i+d;const startOf=k=>k>0?P.ends[k-1]:0;
  if(d<0&&e-startOf(i)>3)j=i;if(j>=P.ends.length){finish(true);return}j=Math.max(0,j);accrue(e);P.mpos=startOf(j)+.01;P.skip+=startOf(j)+.01-e;P.base=startOf(j)+.01;if(P.run)P.run=Date.now();P.idx=-1;P.last=-1;tick()}
-function finish(full){if(!P)return;clearInterval(P.iv);const pos=Math.min(elapsed(),P.total),e=Math.max(0,pos-P.skip),w=P.w;accrue(pos);const met=P.met;P=null;try{lock&&lock.release()}catch(e){}lock=null;$('pl').classList.remove('open');
+function finish(full){if(!P)return;clearInterval(P.iv);const pos=Math.min(elapsed(),P.total),e=Math.max(0,pos-P.skip),w=P.w;typClose();accrue(pos);const met=P.met;P=null;try{lock&&lock.release()}catch(e){}lock=null;$('pl').classList.remove('open');
  if(e<30)return;const k=Math.round(met*st.set.kg/3600*(1+st.set.kcor/100)),d=new Date();
  st.hist.unshift({d:d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})+', '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}),t:+d,n:w.name,s:Math.round(e),k});st.hist=st.hist.slice(0,200);save();render();
  if(full)play(['fine']);$('dnT').textContent=full?'Allenamento finito, bravo!':'Allenamento interrotto';
